@@ -32,7 +32,6 @@ class SileroVadEngine(
     private var frameFill = 0
     private var state = FloatArray(STATE_SIZE)
     private var finished = false
-    private var sampleClockUs: Long? = null
 
     init {
         require(threshold in 0f..1f)
@@ -56,7 +55,6 @@ class SileroVadEngine(
         require(chunk.sampleRate == SAMPLE_RATE) {
             "Silero VAD expects mono 16 kHz PCM; received ${chunk.sampleRate} Hz"
         }
-        if (sampleClockUs == null) sampleClockUs = chunk.presentationTimeUs
 
         val completed = ArrayList<SpeechInterval>()
         for (sample in chunk.samples) {
@@ -140,10 +138,19 @@ class SileroVadEngine(
             .asFloatBuffer()
             .apply { put(values); rewind() }
 
+    /** Stops without flushing a partial frame; used when the analysis is cancelled. */
+    fun cancel() {
+        finished = true
+        frameFill = 0
+    }
+
     override fun close() {
-        if (!finished) finish()
-        session.close()
-        sessionOptions.close()
+        try {
+            if (!finished) finish()
+        } finally {
+            session.close()
+            sessionOptions.close()
+        }
     }
 
     companion object {
