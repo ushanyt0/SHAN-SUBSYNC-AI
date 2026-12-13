@@ -31,7 +31,7 @@ object SileroVadModelStore {
      * Downloads to a temporary file, verifies SHA-256, then atomically renames.
      * A failed or interrupted download never replaces a previously valid model.
      */
-    fun install(context: Context, onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = {}): File {
+    fun install(context: Context, onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }): File {
         val destination = modelFile(context)
         if (isInstalled(context)) return destination
 
