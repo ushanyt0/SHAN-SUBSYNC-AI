@@ -615,6 +615,57 @@ private fun SubSyncPlayerScreen(videoUri: Uri, subtitleUri: Uri?, onSelectSubtit
                     .padding(8.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
+                Text("SUBTITLE SYNC", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                Row(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(Color.Black.copy(alpha = 0.28f)),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    TextButton(
+                        onClick = { subtitleDelayMs = (subtitleDelayMs - 100L).coerceAtLeast(-120_000L) },
+                        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp)
+                    ) { Text("−", color = Color.White, fontSize = 21.sp) }
+                    Text(
+                        String.format(java.util.Locale.US, "%+.1f s", subtitleDelayMs / 1000f),
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    TextButton(
+                        onClick = { subtitleDelayMs = (subtitleDelayMs + 100L).coerceAtMost(120_000L) },
+                        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp)
+                    ) { Text("+", color = Color.White, fontSize = 21.sp) }
+                }
+                Button(
+                    onClick = { voiceHeardAtMs = subtitlePositionMs; textSeenAtMs = null },
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 2.dp, vertical = 5.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263746))
+                ) {
+                    Text("VOICE HEARD", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                }
+                Button(
+                    onClick = {
+                        textSeenAtMs = subtitlePositionMs
+                        voiceHeardAtMs?.let { voiceAt ->
+                            subtitleDelayMs = (voiceAt - subtitlePositionMs).coerceIn(-120_000L, 120_000L)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 2.dp, vertical = 5.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263746))
+                ) {
+                    Text("TEXT SEEN", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                }
+                Text(
+                    "VOICE " + (voiceHeardAtMs?.let { String.format(java.util.Locale.US, "%.1f s", it / 1000f) } ?: "—"),
+                    color = Muted, fontSize = 8.sp
+                )
+                Text(
+                    "TEXT  " + (textSeenAtMs?.let { String.format(java.util.Locale.US, "%.1f s", it / 1000f) } ?: "—"),
+                    color = Muted, fontSize = 8.sp
+                )
+                Divider(color = Color.White.copy(alpha = 0.12f))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(
                         onClick = { subtitleDelayMs = 0L; voiceHeardAtMs = null; textSeenAtMs = null },
