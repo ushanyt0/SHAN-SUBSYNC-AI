@@ -28,6 +28,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -53,16 +54,22 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.Media
@@ -171,7 +178,7 @@ private fun SubSyncHome(videoUri: Uri?, subtitleUri: Uri?, onSelectVideo: () -> 
         surface = Color(0xFF151B2B)
     )) {
         if (videoUri != null) {
-            SubSyncPlayerScreen(videoUri = videoUri, onBack = onClosePlayer)
+            SubSyncPlayerScreen(videoUri = videoUri, subtitleUri = subtitleUri, onSelectSubtitle = onSelectSubtitle, onBack = onClosePlayer)
         } else {
         val transition = rememberInfiniteTransition(label = "subsync-glow")
         val pulse by transition.animateFloat(
@@ -348,12 +355,14 @@ private fun SubSyncHome(videoUri: Uri?, subtitleUri: Uri?, onSelectVideo: () -> 
     }
 }
 
+@OptIn(UnstableApi::class)
 @Composable
-private fun SubSyncPlayerScreen(videoUri: Uri, onBack: () -> Unit) {
+private fun SubSyncPlayerScreen(videoUri: Uri, subtitleUri: Uri?, onSelectSubtitle: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val progressKey = remember(videoUri) { longPreferencesKey("position_" + videoUri.toString().hashCode()) }
     val title = remember(videoUri) { queryDisplayName(context, videoUri) }
+    val subtitleDisplayName = remember(subtitleUri) { subtitleUri?.let { queryDisplayName(context, it) } ?: "No subtitle selected" }
     val player = remember(videoUri) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(videoUri))
@@ -363,6 +372,29 @@ private fun SubSyncPlayerScreen(videoUri: Uri, onBack: () -> Unit) {
     }
     var restored by remember(videoUri) { mutableStateOf(false) }
     var fallbackPosition by remember(videoUri) { mutableStateOf(0L) }
+    var subtitleCues by remember(subtitleUri) { mutableStateOf<List<SubtitleCue>>(emptyList()) }
+    var subtitlePositionMs by remember(videoUri) { mutableStateOf(0L) }
+    var subtitleLoadStatus by remember(subtitleUri) { mutableStateOf("No subtitle selected") }
+
+    LaunchedEffect(subtitleUri) {
+        subtitleCues = emptyList()
+        if (subtitleUri == null) {
+            subtitleLoadStatus = "No subtitle selected"
+        } else {
+            subtitleLoadStatus = "Reading subtitle file…"
+            try {
+                val content = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(subtitleUri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                        ?: throw IllegalStateException("Could not open the selected subtitle file.")
+                }
+                val parsed = parseSrt(content)
+                subtitleCues = parsed
+                subtitleLoadStatus = if (parsed.isEmpty()) "No valid SRT entries found" else "Loaded ${parsed.size} subtitle lines"
+            } catch (error: Exception) {
+                subtitleLoadStatus = "Subtitle error: ${error.message ?: "Unable to read file"}"
+            }
+        }
+    }
 
     LaunchedEffect(player, progressKey) {
         val savedPosition = context.playbackStore.data.first()[progressKey] ?: 0L
@@ -398,6 +430,28 @@ private fun SubSyncPlayerScreen(videoUri: Uri, onBack: () -> Unit) {
     var playbackError by remember(videoUri) { mutableStateOf<String?>(null) }
     var useVlcFallback by remember(videoUri) { mutableStateOf(false) }
     var selectedAspect by remember(videoUri) { mutableStateOf("Auto") }
+    var subtitleFontSize by remember(videoUri) { mutableStateOf(22f) }
+    var subtitleBottomDp by remember(videoUri) { mutableStateOf(26f) }
+    var subtitleDelayMs by remember(videoUri) { mutableStateOf(0L) }
+    var voiceHeardAtMs by remember(videoUri) { mutableStateOf<Long?>(null) }
+    var textSeenAtMs by remember(videoUri) { mutableStateOf<Long?>(null) }
+    var showManualSyncPanel by remember(videoUri) { mutableStateOf(false) }
+    var playerControlsVisible by remember(videoUri) { mutableStateOf(true) }
+
+    LaunchedEffect(playerControlsVisible) {
+        if (playerControlsVisible) {
+            delay(5_000)
+            playerControlsVisible = false
+        }
+    }
+
+    LaunchedEffect(player, useVlcFallback) {
+        while (!useVlcFallback) {
+            subtitlePositionMs = player.currentPosition.coerceAtLeast(0L)
+            delay(200)
+        }
+    }
+
     BackHandler {
         if (isFullscreen) {
             isFullscreen = false
@@ -447,24 +501,35 @@ private fun SubSyncPlayerScreen(videoUri: Uri, onBack: () -> Unit) {
     Box(
         modifier = Modifier.fillMaxSize()
             .background(Brush.linearGradient(listOf(Color(0xFF11182B), Color(0xFF080B13))))
+            .pointerInput(videoUri) {
+                awaitEachGesture {
+                    awaitFirstDown(pass = PointerEventPass.Initial)
+                    playerControlsVisible = true
+                }
+            }
     ) {
         if (isFullscreen) {
-            if (useVlcFallback) {
-                VlcFallbackPlayer(videoUri, fallbackPosition, progressKey, Modifier.fillMaxSize(), selectedAspect, true, { isFullscreen = false }, { fallbackPosition = it })
-            } else {
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { viewContext -> PlayerView(viewContext).apply {
-                        this.player = player
-                        useController = true
-                        setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
-                    } },
-                    update = { it.player = player; it.resizeMode = aspectResizeMode(selectedAspect) }
-                )
-                TextButton(
-                    onClick = { isFullscreen = false },
-                    modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(8.dp)
-                ) { Text("EXIT FULLSCREEN  ×", color = Color.White, fontWeight = FontWeight.Bold) }
+            Box(Modifier.fillMaxSize()) {
+                if (useVlcFallback) {
+                    VlcFallbackPlayer(videoUri, fallbackPosition, progressKey, Modifier.fillMaxSize(), selectedAspect, true, { isFullscreen = false }, { fallbackPosition = it; subtitlePositionMs = it })
+                } else {
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { viewContext -> PlayerView(viewContext).apply {
+                            this.player = player
+                            useController = true
+                            setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                        } },
+                        update = { it.player = player; it.resizeMode = aspectResizeMode(selectedAspect) }
+                    )
+                    TextButton(
+                        onClick = { isFullscreen = false },
+                        modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(8.dp)
+                    ) { Text("EXIT FULLSCREEN  ×", color = Color.White, fontWeight = FontWeight.Bold) }
+                }
+                findActiveSubtitleCue(subtitleCues, subtitlePositionMs, subtitleDelayMs)?.let { cue ->
+                    SubtitleOverlay(cue.text, Modifier.align(Alignment.BottomCenter).padding(start = 22.dp, end = 22.dp, bottom = subtitleBottomDp.dp), subtitleFontSize)
+                }
             }
         } else {
             Column(
@@ -477,18 +542,31 @@ private fun SubSyncPlayerScreen(videoUri: Uri, onBack: () -> Unit) {
                     TextButton(onClick = { isFullscreen = true }) { Text("⛶", color = Cyan, fontSize = 22.sp) }
                 }
                 Spacer(Modifier.height(12.dp))
-                if (useVlcFallback) {
-                    VlcFallbackPlayer(videoUri, fallbackPosition, progressKey, Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(20.dp)), selectedAspect, false, {}, { fallbackPosition = it })
-                } else {
-                    AndroidView(
-                        modifier = Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(20.dp)),
-                        factory = { viewContext -> PlayerView(viewContext).apply {
-                            this.player = player
-                            useController = true
-                            setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
-                        } },
-                        update = { it.player = player }
-                    )
+                Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(20.dp))) {
+                    if (useVlcFallback) {
+                        VlcFallbackPlayer(videoUri, fallbackPosition, progressKey, Modifier.fillMaxSize(), selectedAspect, false, {}, { fallbackPosition = it; subtitlePositionMs = it })
+                    } else {
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { viewContext -> PlayerView(viewContext).apply {
+                                this.player = player
+                                useController = true
+                                setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                            } },
+                            update = { it.player = player }
+                        )
+                    }
+                    findActiveSubtitleCue(subtitleCues, subtitlePositionMs, subtitleDelayMs)?.let { cue ->
+                        SubtitleOverlay(cue.text, Modifier.align(Alignment.BottomCenter).padding(start = 14.dp, end = 14.dp, bottom = subtitleBottomDp.dp), subtitleFontSize)
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("SUBTITLE TRACK", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                        Text(if (subtitleUri != null) subtitleDisplayName else subtitleLoadStatus, color = Muted, fontSize = 11.sp, maxLines = 1)
+                        if (subtitleUri != null) Text(subtitleLoadStatus, color = if (subtitleCues.isNotEmpty()) Cyan else Muted, fontSize = 10.sp)
+                    }
+                    TextButton(onClick = onSelectSubtitle) { Text("CHANGE SRT", color = Violet, fontWeight = FontWeight.Bold) }
                 }
                 if (!useVlcFallback) playbackError?.let { error ->
                     Spacer(Modifier.height(8.dp))
@@ -517,6 +595,123 @@ private fun SubSyncPlayerScreen(videoUri: Uri, onBack: () -> Unit) {
                 }
                 Spacer(Modifier.height(10.dp))
                 Text("POWERED BY SHAN CODEX", modifier = Modifier.fillMaxWidth(), color = Color(0xFF77839B), fontSize = 9.sp, textAlign = TextAlign.Center, letterSpacing = 2.sp)
+            }
+        }
+        if (playerControlsVisible) {
+            TextButton(
+                onClick = { showManualSyncPanel = !showManualSyncPanel; playerControlsVisible = true },
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = if (isFullscreen) 10.dp else 58.dp, end = 12.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+            ) { Text("⚙", color = Cyan, fontSize = 21.sp) }
+        }
+        if (showManualSyncPanel) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = 8.dp)
+                    .width(154.dp)
+                    .heightIn(max = 520.dp)
+                    .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0xF0181E2C))
+                    .border(1.dp, Cyan.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+                    .padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text("SUBTITLE SYNC", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                Row(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(Color.Black.copy(alpha = 0.28f)),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    TextButton(
+                        onClick = { subtitleDelayMs = (subtitleDelayMs - 100L).coerceAtLeast(-120_000L) },
+                        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp)
+                    ) { Text("−", color = Color.White, fontSize = 21.sp) }
+                    Text(
+                        String.format(java.util.Locale.US, "%+.1f s", subtitleDelayMs / 1000f),
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    TextButton(
+                        onClick = { subtitleDelayMs = (subtitleDelayMs + 100L).coerceAtMost(120_000L) },
+                        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp)
+                    ) { Text("+", color = Color.White, fontSize = 21.sp) }
+                }
+                Button(
+                    onClick = { voiceHeardAtMs = subtitlePositionMs; textSeenAtMs = null },
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 2.dp, vertical = 5.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263746))
+                ) {
+                    Text("VOICE HEARD", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                }
+                Button(
+                    onClick = {
+                        textSeenAtMs = subtitlePositionMs
+                        voiceHeardAtMs?.let { voiceAt ->
+                            subtitleDelayMs = (voiceAt - subtitlePositionMs).coerceIn(-120_000L, 120_000L)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 2.dp, vertical = 5.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263746))
+                ) {
+                    Text("TEXT SEEN", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                }
+                Text(
+                    "VOICE " + (voiceHeardAtMs?.let { String.format(java.util.Locale.US, "%.1f s", it / 1000f) } ?: "—"),
+                    color = Muted, fontSize = 8.sp
+                )
+                Text(
+                    "TEXT  " + (textSeenAtMs?.let { String.format(java.util.Locale.US, "%.1f s", it / 1000f) } ?: "—"),
+                    color = Muted, fontSize = 8.sp
+                )
+                Divider(color = Color.White.copy(alpha = 0.12f))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(
+                        onClick = { subtitleDelayMs = 0L; voiceHeardAtMs = null; textSeenAtMs = null },
+                        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 2.dp)
+                    ) { Text("RESET", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold) }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = { showManualSyncPanel = false }, contentPadding = PaddingValues(horizontal = 2.dp, vertical = 2.dp)) {
+                        Text("DONE", color = Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Divider(color = Color.White.copy(alpha = 0.12f))
+                Text("SUBTITLE FILE", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    subtitleUri?.let { queryDisplayName(context, it) } ?: "No subtitle selected",
+                    color = if (subtitleUri != null) Cyan else Muted,
+                    fontSize = 9.sp,
+                    maxLines = 2
+                )
+                OutlinedButton(
+                    onClick = onSelectSubtitle,
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 3.dp, vertical = 4.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                ) { Text(if (subtitleUri == null) "＋ ADD SRT" else "CHANGE SRT", fontSize = 9.sp, fontWeight = FontWeight.Bold) }
+                Divider(color = Color.White.copy(alpha = 0.12f))
+                Text("TEXT SIZE  ${subtitleFontSize.toInt()} sp", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Slider(
+                    value = subtitleFontSize,
+                    onValueChange = { subtitleFontSize = it },
+                    valueRange = 16f..36f,
+                    steps = 9,
+                    modifier = Modifier.height(28.dp),
+                    colors = SliderDefaults.colors(thumbColor = Cyan, activeTrackColor = Cyan)
+                )
+                Text("SUBTITLE POSITION  ${subtitleBottomDp.toInt()}", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Slider(
+                    value = subtitleBottomDp,
+                    onValueChange = { subtitleBottomDp = it },
+                    valueRange = 12f..120f,
+                    steps = 8,
+                    modifier = Modifier.height(28.dp),
+                    colors = SliderDefaults.colors(thumbColor = Cyan, activeTrackColor = Cyan)
+                )
             }
         }
     }
@@ -558,7 +753,7 @@ private fun VlcFallbackPlayer(
             // Pass the already-authorized file descriptor instead and keep it open during playback.
             openedDescriptor = context.contentResolver.openFileDescriptor(videoUri, "r")
                 ?: throw IllegalStateException("Android could not open the selected video file.")
-            vlcPlayer.attachViews(videoLayout, null, false, false)
+            vlcPlayer.attachViews(videoLayout, null, false, true)
             val media = Media(libVlc, openedDescriptor.fileDescriptor)
             media.setHWDecoderEnabled(false, false)
             vlcPlayer.media = media
@@ -637,6 +832,7 @@ private fun VlcFallbackPlayer(
                 }
                 vlcError?.let { Text(it, color = Color(0xFFFF8A8A), fontSize = 11.sp) }
                 Slider(
+                    modifier = Modifier.fillMaxWidth(0.68f).align(Alignment.CenterHorizontally).height(24.dp),
                     value = if (duration > 0L) currentPosition.coerceIn(0L, duration).toFloat() else 0f,
                     onValueChange = { currentPosition = it.toLong() },
                     onValueChangeFinished = { if (duration > 0L) vlcPlayer.time = currentPosition },
@@ -776,6 +972,79 @@ private fun formatTime(milliseconds: Long): String {
     val seconds = totalSeconds % 60L
     return if (hours > 0L) "%d:%02d:%02d".format(hours, minutes, seconds)
     else "%02d:%02d".format(minutes, seconds)
+}
+
+
+private fun findActiveSubtitleCue(
+    cues: List<SubtitleCue>,
+    positionMs: Long,
+    delayMs: Long
+): SubtitleCue? {
+    // Cues are sorted by start time. Binary search avoids scanning the full SRT
+    // list on every playback tick, which matters for long episodes and low-RAM phones.
+    val sourceTime = positionMs - delayMs
+    var low = 0
+    var high = cues.lastIndex
+    var candidate = -1
+    while (low <= high) {
+        val mid = (low + high) ushr 1
+        if (cues[mid].startMs <= sourceTime) {
+            candidate = mid
+            low = mid + 1
+        } else {
+            high = mid - 1
+        }
+    }
+    if (candidate < 0) return null
+    val cue = cues[candidate]
+    return cue.takeIf { sourceTime < it.endMs }
+}
+
+private data class SubtitleCue(val startMs: Long, val endMs: Long, val text: String)
+
+private fun parseSrt(raw: String): List<SubtitleCue> {
+    val timestamp = Regex("""(\d{2}):(\d{2}):(\d{2})[,\.](\d{3})\s*-->\s*(\d{2}):(\d{2}):(\d{2})[,\.](\d{3})""")
+    fun timeToMs(match: MatchResult, offset: Int): Long {
+        val hours = match.groupValues[offset].toLong()
+        val minutes = match.groupValues[offset + 1].toLong()
+        val seconds = match.groupValues[offset + 2].toLong()
+        val millis = match.groupValues[offset + 3].toLong()
+        return (((hours * 60 + minutes) * 60 + seconds) * 1000) + millis
+    }
+
+    return raw.removePrefix("\uFEFF")
+        .replace("\r\n", "\n")
+        .replace('\r', '\n')
+        .split(Regex("\n\\s*\n"))
+        .mapNotNull { block ->
+            val lines = block.lines()
+            val timeLine = lines.firstOrNull { it.contains("-->") } ?: return@mapNotNull null
+            val match = timestamp.find(timeLine) ?: return@mapNotNull null
+            val textLines = lines.dropWhile { !it.contains("-->") }.drop(1)
+            val subtitleText = textLines.joinToString("\n").trim()
+                .replace(Regex("""</?(i|b|u|font)(\s+[^>]*)?>""", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("""<[^>]+>"""), "")
+            if (subtitleText.isBlank()) return@mapNotNull null
+            val startMs = timeToMs(match, 1)
+            val endMs = timeToMs(match, 5)
+            if (endMs <= startMs) null else SubtitleCue(startMs, endMs, subtitleText)
+        }
+        .sortedBy { it.startMs }
+}
+
+@Composable
+private fun SubtitleOverlay(text: String, modifier: Modifier = Modifier, fontSize: Float = 22f) {
+    Text(
+        text = text,
+        modifier = modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+        color = Color.White,
+        fontSize = fontSize.sp,
+        lineHeight = (fontSize * 1.28f).sp,
+        fontWeight = FontWeight.SemiBold,
+        textAlign = TextAlign.Center,
+        style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(color = Color.Black, offset = androidx.compose.ui.geometry.Offset(2f, 2f), blurRadius = 5f)),
+        maxLines = 3
+    )
 }
 
 private suspend fun savePlaybackPosition(context: Context, key: androidx.datastore.preferences.core.Preferences.Key<Long>, player: ExoPlayer) {
