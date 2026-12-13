@@ -424,6 +424,7 @@ private fun SubSyncPlayerScreen(videoUri: Uri, subtitleUri: Uri?, onSelectSubtit
     var useVlcFallback by remember(videoUri) { mutableStateOf(false) }
     var selectedAspect by remember(videoUri) { mutableStateOf("Auto") }
     var subtitleFontSize by remember(videoUri) { mutableStateOf(22f) }
+    var subtitleBottomDp by remember(videoUri) { mutableStateOf(26f) }
     var showSubtitleSettings by remember(videoUri) { mutableStateOf(false) }
 
     LaunchedEffect(player, useVlcFallback) {
@@ -503,7 +504,7 @@ private fun SubSyncPlayerScreen(videoUri: Uri, subtitleUri: Uri?, onSelectSubtit
                     ) { Text("EXIT FULLSCREEN  ×", color = Color.White, fontWeight = FontWeight.Bold) }
                 }
                 subtitleCues.firstOrNull { subtitlePositionMs >= it.startMs && subtitlePositionMs < it.endMs }?.let { cue ->
-                    SubtitleOverlay(cue.text, Modifier.align(Alignment.BottomCenter).padding(start = 22.dp, end = 22.dp, bottom = 76.dp), subtitleFontSize)
+                    SubtitleOverlay(cue.text, Modifier.align(Alignment.BottomCenter).padding(start = 22.dp, end = 22.dp, bottom = subtitleBottomDp.dp), subtitleFontSize)
                 }
             }
         } else {
@@ -532,7 +533,7 @@ private fun SubSyncPlayerScreen(videoUri: Uri, subtitleUri: Uri?, onSelectSubtit
                         )
                     }
                     subtitleCues.firstOrNull { subtitlePositionMs >= it.startMs && subtitlePositionMs < it.endMs }?.let { cue ->
-                        SubtitleOverlay(cue.text, Modifier.align(Alignment.BottomCenter).padding(start = 14.dp, end = 14.dp, bottom = 58.dp), subtitleFontSize)
+                        SubtitleOverlay(cue.text, Modifier.align(Alignment.BottomCenter).padding(start = 14.dp, end = 14.dp, bottom = subtitleBottomDp.dp), subtitleFontSize)
                     }
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -542,22 +543,6 @@ private fun SubSyncPlayerScreen(videoUri: Uri, subtitleUri: Uri?, onSelectSubtit
                         if (subtitleUri != null) Text(subtitleLoadStatus, color = if (subtitleCues.isNotEmpty()) Cyan else Muted, fontSize = 10.sp)
                     }
                     TextButton(onClick = onSelectSubtitle) { Text("CHANGE SRT", color = Violet, fontWeight = FontWeight.Bold) }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = { showSubtitleSettings = !showSubtitleSettings }) {
-                        Text(if (showSubtitleSettings) "HIDE SUBTITLE SETTINGS" else "SUBTITLE SETTINGS", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                    }
-                }
-                if (showSubtitleSettings) {
-                    GlassPanel(modifier = Modifier.fillMaxWidth(), borderColor = Violet.copy(alpha = 0.35f)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("SUBTITLE SIZE", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.weight(1f))
-                            Text(subtitleFontSize.toInt().toString() + " sp", color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Slider(value = subtitleFontSize, onValueChange = { subtitleFontSize = it }, valueRange = 16f..36f, steps = 9, colors = SliderDefaults.colors(thumbColor = Cyan, activeTrackColor = Cyan))
-                        Text("Changes apply immediately while the video is playing.", color = Muted, fontSize = 10.sp)
-                    }
                 }
                 if (!useVlcFallback) playbackError?.let { error ->
                     Spacer(Modifier.height(8.dp))
@@ -587,6 +572,38 @@ private fun SubSyncPlayerScreen(videoUri: Uri, subtitleUri: Uri?, onSelectSubtit
                 Spacer(Modifier.height(10.dp))
                 Text("POWERED BY SHAN CODEX", modifier = Modifier.fillMaxWidth(), color = Color(0xFF77839B), fontSize = 9.sp, textAlign = TextAlign.Center, letterSpacing = 2.sp)
             }
+        }
+        TextButton(
+            onClick = { showSubtitleSettings = true },
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = if (isFullscreen) 10.dp else 58.dp, end = 12.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+        ) { Text("⚙", color = Cyan, fontSize = 21.sp) }
+        if (showSubtitleSettings) {
+            AlertDialog(
+                onDismissRequest = { showSubtitleSettings = false },
+                containerColor = Color(0xFF151B2B),
+                title = { Text("SUBTITLE SETTINGS", color = Color.White, fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("TEXT SIZE", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.weight(1f))
+                            Text(subtitleFontSize.toInt().toString() + " sp", color = Cyan, fontWeight = FontWeight.Bold)
+                        }
+                        Slider(value = subtitleFontSize, onValueChange = { subtitleFontSize = it }, valueRange = 16f..36f, steps = 9, colors = SliderDefaults.colors(thumbColor = Cyan, activeTrackColor = Cyan))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("VERTICAL POSITION", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.weight(1f))
+                            Text(subtitleBottomDp.toInt().toString() + " dp", color = Cyan, fontWeight = FontWeight.Bold)
+                        }
+                        Slider(value = subtitleBottomDp, onValueChange = { subtitleBottomDp = it }, valueRange = 12f..120f, steps = 8, colors = SliderDefaults.colors(thumbColor = Cyan, activeTrackColor = Cyan))
+                        Text("Move the subtitle up or down while the video is playing.", color = Muted, fontSize = 10.sp)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showSubtitleSettings = false }) { Text("DONE", color = Cyan, fontWeight = FontWeight.Bold) }
+                }
+            )
         }
     }
 }
@@ -706,6 +723,7 @@ private fun VlcFallbackPlayer(
                 }
                 vlcError?.let { Text(it, color = Color(0xFFFF8A8A), fontSize = 11.sp) }
                 Slider(
+                    modifier = Modifier.fillMaxWidth(0.68f).align(Alignment.CenterHorizontally).height(24.dp),
                     value = if (duration > 0L) currentPosition.coerceIn(0L, duration).toFloat() else 0f,
                     onValueChange = { currentPosition = it.toLong() },
                     onValueChangeFinished = { if (duration > 0L) vlcPlayer.time = currentPosition },
