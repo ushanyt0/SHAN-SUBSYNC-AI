@@ -5,6 +5,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.MediaStore
+import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
@@ -355,7 +356,7 @@ private fun SubSyncHome(videoUri: Uri?, subtitleUri: Uri?, onSelectVideo: () -> 
     }
 }
 
-@UnstableApi
+@OptIn(UnstableApi::class)
 @Composable
 private fun SubSyncPlayerScreen(videoUri: Uri, subtitleUri: Uri?, onSelectSubtitle: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -953,6 +954,7 @@ private fun queryVideos(context: Context): List<VideoEntry> {
     return result
 }
 
+@OptIn(UnstableApi::class)
 private fun aspectResizeMode(mode: String): Int = when (mode) {
     "Fill" -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
     "16:9", "9:16", "4:3" -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL
