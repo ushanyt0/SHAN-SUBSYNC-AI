@@ -360,7 +360,7 @@ private fun SubSyncPlayerScreen(videoUri: Uri, subtitleUri: Uri?, onSelectSubtit
     val scope = rememberCoroutineScope()
     val progressKey = remember(videoUri) { longPreferencesKey("position_" + videoUri.toString().hashCode()) }
     val title = remember(videoUri) { queryDisplayName(context, videoUri) }
-    val subtitleDisplayName = remember(subtitleUri) { subtitleUri?.let { queryDisplayName(context, it) } ?: "No subtitle selected" }
+    val subtitleDisplayName = remember(subtitleUri) { subtitleDisplayName }
     val player = remember(videoUri) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(videoUri))
@@ -554,14 +554,14 @@ private fun SubSyncPlayerScreen(videoUri: Uri, subtitleUri: Uri?, onSelectSubtit
                             update = { it.player = player }
                         )
                     }
-                    subtitleCues.firstOrNull { subtitlePositionMs >= (it.startMs + subtitleDelayMs) && subtitlePositionMs < (it.endMs + subtitleDelayMs) }?.let { cue ->
+                    findActiveSubtitleCue(subtitleCues, subtitlePositionMs, subtitleDelayMs)?.let { cue ->
                         SubtitleOverlay(cue.text, Modifier.align(Alignment.BottomCenter).padding(start = 14.dp, end = 14.dp, bottom = subtitleBottomDp.dp), subtitleFontSize)
                     }
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("SUBTITLE TRACK", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                        Text(subtitleUri?.let { queryDisplayName(context, it) } ?: subtitleLoadStatus, color = Muted, fontSize = 11.sp, maxLines = 1)
+                        Text(if (subtitleUri != null) subtitleDisplayName else subtitleLoadStatus, color = Muted, fontSize = 11.sp, maxLines = 1)
                         if (subtitleUri != null) Text(subtitleLoadStatus, color = if (subtitleCues.isNotEmpty()) Cyan else Muted, fontSize = 10.sp)
                     }
                     TextButton(onClick = onSelectSubtitle) { Text("CHANGE SRT", color = Violet, fontWeight = FontWeight.Bold) }
