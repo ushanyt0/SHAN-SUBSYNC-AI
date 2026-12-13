@@ -29,23 +29,47 @@ jobs:
           gradle-version: "8.9"
           cache-read-only: ${{ github.event_name == 'pull_request' }}
 
-      - name: Run unit tests, Android lint and build APKs
-        run: gradle testDebugUnitTest lintDebug assembleDebug assembleRelease
+      - name: Run unit tests
+        id: tests
+        if: ${{ always() && !cancelled() }}
+        run: gradle testDebugUnitTest
+
+      - name: Run Android lint
+        id: lint
+        if: ${{ always() && !cancelled() }}
+        run: gradle lintDebug
+
+      - name: Build debug and release APKs
+        id: apks
+        if: ${{ always() && !cancelled() }}
+        run: gradle assembleDebug assembleRelease
+
+      - name: Upload lint reports for diagnosis
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: SHAN-SUBSYNC-AI-lint-report
+          path: |
+            app/build/reports/lint-results-debug.html
+            app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt
+          if-no-files-found: warn
 
       - name: Upload debug APK
+        if: ${{ always() && steps.apks.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: SHAN-SUBSYNC-AI-debug
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload release APK
+        if: ${{ always() && steps.apks.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: SHAN-SUBSYNC-AI-release-test
           path: app/build/outputs/apk/release/app-release.apk
 
       - name: Publish APK to GitHub Releases
-        if: github.event_name != 'pull_request'
+        if: ${{ github.event_name != 'pull_request' && steps.apks.outcome == 'success' }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: test-build-${{ github.run_number }}
