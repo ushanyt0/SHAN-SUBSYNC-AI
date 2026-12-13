@@ -355,7 +355,7 @@ private fun SubSyncHome(videoUri: Uri?, subtitleUri: Uri?, onSelectVideo: () -> 
     }
 }
 
-@OptIn(UnstableApi::class)
+@UnstableApi
 @Composable
 private fun SubSyncPlayerScreen(videoUri: Uri, subtitleUri: Uri?, onSelectSubtitle: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
