@@ -1,6 +1,6 @@
 # SHAN SUBSYNC AI — Offline Sync Engine Architecture
 
-Status: design milestone (no AI runtime dependency or model bundled yet)
+Status: AI-0 design complete; AI-1 decoder prototype and AI-2 streaming VAD prototype implemented (device validation and UI/job integration pending)
 Target: Android API 24+, including low-memory 4 GB devices
 Principle: preserve the existing player and manual subtitle controls; AI suggestions are preview-only until the user applies them.
 
@@ -131,3 +131,25 @@ Initial streaming audio-decoder prototype added:
 - Unit tests cover 48 kHz to 16 kHz conversion, stereo downmix, chunk-boundary continuity and incomplete trailing channel frames.
 
 This is an initial decoder prototype, not yet connected to the player UI, WorkManager or VAD. Real-device validation across audio codecs, sample rates, channel layouts, long files, SAF providers and cancellation remains required before considering AI-1 complete.
+
+
+## 10. AI-2 implementation status — streaming Silero VAD prototype
+
+Pinned model/runtime integration added:
+
+- ONNX Runtime Android is pinned to `1.20.0`; no floating dependency versions.
+- Silero VAD model is pinned to upstream `snakers4/silero-vad@v6.2.1`.
+- The app downloads the 2.33 MB model once into private app storage, verifies SHA-256, and caches it for subsequent offline inference. The first model installation requires an internet connection.
+- Model checksum: `1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3`.
+- Streaming input contract follows the upstream ONNX wrapper: 512 samples at 16 kHz plus 64 samples of left context, recurrent state `[2,1,128]`, and scalar sample-rate input.
+- Inference uses one CPU intra-op thread and one inter-op thread as a conservative low-memory starting point.
+- `SileroVadEngine` accepts the existing `PcmAudioChunk` stream and emits compact `SpeechInterval` values. It keeps a single frame, context and recurrent state; it does not buffer the full audio.
+- `SpeechIntervalAssembler` applies hysteresis, minimum speech/silence durations and padding. Unit tests cover interval closing, short-noise rejection, hysteresis and end-of-stream behavior.
+- Silero VAD and ONNX Runtime licences are recorded under `third_party/licenses`.
+
+Limitations / not yet done:
+
+- This is a VAD inference prototype, not the automatic subtitle-sync feature. It detects speech activity, not words or Sinhala meaning.
+- The engine is not yet wired to a WorkManager job or user-facing AI screen.
+- Device validation with real media, model download on Android, peak memory/CPU measurement and ABI/APK-size checks remain required.
+- Subtitle timeline correlation, confidence scoring, drift correction, preview/apply/reject and corrected SRT export belong to AI-3/AI-4 and are not implemented yet.
