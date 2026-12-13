@@ -31,9 +31,10 @@ class SpeechIntervalAssemblerTest {
         val assembler = SpeechIntervalAssembler()
         repeat(9) { assembler.accept(0.8f) }
         repeat(3) { assembler.accept(0.42f) }
-        repeat(4) { assembler.accept(0.1f) }
+        var completed = emptyList<SpeechInterval>()
+        repeat(4) { completed = assembler.accept(0.1f) }
 
-        assertEquals(listOf(SpeechInterval(startMs = 0L, endMs = 414L)), assembler.finish())
+        assertEquals(listOf(SpeechInterval(startMs = 0L, endMs = 414L)), completed)
     }
 
     @Test
