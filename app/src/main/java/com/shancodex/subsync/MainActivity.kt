@@ -360,6 +360,7 @@ private fun SubSyncPlayerScreen(videoUri: Uri, subtitleUri: Uri?, onSelectSubtit
     val scope = rememberCoroutineScope()
     val progressKey = remember(videoUri) { longPreferencesKey("position_" + videoUri.toString().hashCode()) }
     val title = remember(videoUri) { queryDisplayName(context, videoUri) }
+    val subtitleDisplayName = remember(subtitleUri) { subtitleDisplayName }
     val player = remember(videoUri) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(videoUri))
@@ -524,7 +525,7 @@ private fun SubSyncPlayerScreen(videoUri: Uri, subtitleUri: Uri?, onSelectSubtit
                         modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(8.dp)
                     ) { Text("EXIT FULLSCREEN  ×", color = Color.White, fontWeight = FontWeight.Bold) }
                 }
-                subtitleCues.firstOrNull { subtitlePositionMs >= (it.startMs + subtitleDelayMs) && subtitlePositionMs < (it.endMs + subtitleDelayMs) }?.let { cue ->
+                findActiveSubtitleCue(subtitleCues, subtitlePositionMs, subtitleDelayMs)?.let { cue ->
                     SubtitleOverlay(cue.text, Modifier.align(Alignment.BottomCenter).padding(start = 22.dp, end = 22.dp, bottom = subtitleBottomDp.dp), subtitleFontSize)
                 }
             }
@@ -971,6 +972,31 @@ private fun formatTime(milliseconds: Long): String {
     else "%02d:%02d".format(minutes, seconds)
 }
 
+
+private fun findActiveSubtitleCue(
+    cues: List<SubtitleCue>,
+    positionMs: Long,
+    delayMs: Long
+): SubtitleCue? {
+    // Cues are sorted by start time. Binary search avoids scanning the full SRT
+    // list on every playback tick, which matters for long episodes and low-RAM phones.
+    val sourceTime = positionMs - delayMs
+    var low = 0
+    var high = cues.lastIndex
+    var candidate = -1
+    while (low <= high) {
+        val mid = (low + high) ushr 1
+        if (cues[mid].startMs <= sourceTime) {
+            candidate = mid
+            low = mid + 1
+        } else {
+            high = mid - 1
+        }
+    }
+    if (candidate < 0) return null
+    val cue = cues[candidate]
+    return cue.takeIf { sourceTime < it.endMs }
+}
 
 private data class SubtitleCue(val startMs: Long, val endMs: Long, val text: String)
 
