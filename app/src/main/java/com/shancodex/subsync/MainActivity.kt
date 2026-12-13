@@ -552,7 +552,7 @@ private fun SubSyncPlayerScreen(videoUri: Uri, subtitleUri: Uri?, onSelectSubtit
                             update = { it.player = player }
                         )
                     }
-                    subtitleCues.firstOrNull { subtitlePositionMs >= it.startMs && subtitlePositionMs < it.endMs }?.let { cue ->
+                    subtitleCues.firstOrNull { subtitlePositionMs >= (it.startMs + subtitleDelayMs) && subtitlePositionMs < (it.endMs + subtitleDelayMs) }?.let { cue ->
                         SubtitleOverlay(cue.text, Modifier.align(Alignment.BottomCenter).padding(start = 14.dp, end = 14.dp, bottom = subtitleBottomDp.dp), subtitleFontSize)
                     }
                 }
@@ -606,7 +606,7 @@ private fun SubSyncPlayerScreen(videoUri: Uri, subtitleUri: Uri?, onSelectSubtit
                 containerColor = Color(0xFF151B2B),
                 title = { Text("SUBTITLE SETTINGS", color = Color.White, fontWeight = FontWeight.Bold) },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(modifier = Modifier.heightIn(max = 480.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("SUBTITLE DELAY", color = Color(0xFFFFA12B), fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         Row(
                             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.35f)).padding(horizontal = 8.dp, vertical = 4.dp),
@@ -630,7 +630,7 @@ private fun SubSyncPlayerScreen(videoUri: Uri, subtitleUri: Uri?, onSelectSubtit
                                 onClick = {
                                     textSeenAtMs = subtitlePositionMs
                                     val voiceAt = voiceHeardAtMs
-                                    if (voiceAt != null) subtitleDelayMs = (subtitlePositionMs - voiceAt).coerceIn(-120_000L, 120_000L)
+                                    if (voiceAt != null) subtitleDelayMs = (voiceAt - subtitlePositionMs).coerceIn(-120_000L, 120_000L)
                                 },
                                 modifier = Modifier.weight(1f),
                                 contentPadding = PaddingValues(horizontal = 5.dp, vertical = 7.dp),
@@ -642,7 +642,12 @@ private fun SubSyncPlayerScreen(videoUri: Uri, subtitleUri: Uri?, onSelectSubtit
                                 Text("RESET", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             }
                         }
-                        Text("Tap VOICE HEARD when the dialogue is spoken, then TEXT SEEN when its subtitle appears. Or adjust with the arrows.", color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+                        Text("Tap VOICE HEARD at the spoken dialogue, then TEXT SEEN when the matching subtitle appears. The app measures the difference and applies the correction automatically. Use the arrows for fine tuning.", color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+                        Text(
+                            "VOICE: " + (voiceHeardAtMs?.let { String.format(java.util.Locale.US, "%.2f s", it / 1000f) } ?: "not selected") +
+                                "    TEXT: " + (textSeenAtMs?.let { String.format(java.util.Locale.US, "%.2f s", it / 1000f) } ?: "not selected"),
+                            color = Cyan, fontSize = 10.sp
+                        )
                         Divider(color = Color.White.copy(alpha = 0.12f))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("TEXT SIZE", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
