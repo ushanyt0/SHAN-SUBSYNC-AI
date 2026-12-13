@@ -53,6 +53,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.awaitEachGesture
+import androidx.compose.ui.input.pointer.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -426,6 +429,14 @@ private fun SubSyncPlayerScreen(videoUri: Uri, subtitleUri: Uri?, onSelectSubtit
     var subtitleFontSize by remember(videoUri) { mutableStateOf(22f) }
     var subtitleBottomDp by remember(videoUri) { mutableStateOf(26f) }
     var showSubtitleSettings by remember(videoUri) { mutableStateOf(false) }
+    var playerControlsVisible by remember(videoUri) { mutableStateOf(true) }
+
+    LaunchedEffect(playerControlsVisible) {
+        if (playerControlsVisible) {
+            delay(5_000)
+            playerControlsVisible = false
+        }
+    }
 
     LaunchedEffect(player, useVlcFallback) {
         while (!useVlcFallback) {
@@ -483,6 +494,12 @@ private fun SubSyncPlayerScreen(videoUri: Uri, subtitleUri: Uri?, onSelectSubtit
     Box(
         modifier = Modifier.fillMaxSize()
             .background(Brush.linearGradient(listOf(Color(0xFF11182B), Color(0xFF080B13))))
+            .pointerInput(videoUri) {
+                awaitEachGesture {
+                    awaitFirstDown(pass = PointerEventPass.Initial)
+                    playerControlsVisible = true
+                }
+            }
     ) {
         if (isFullscreen) {
             Box(Modifier.fillMaxSize()) {
@@ -573,11 +590,13 @@ private fun SubSyncPlayerScreen(videoUri: Uri, subtitleUri: Uri?, onSelectSubtit
                 Text("POWERED BY SHAN CODEX", modifier = Modifier.fillMaxWidth(), color = Color(0xFF77839B), fontSize = 9.sp, textAlign = TextAlign.Center, letterSpacing = 2.sp)
             }
         }
-        TextButton(
-            onClick = { showSubtitleSettings = true },
-            modifier = Modifier.align(Alignment.TopEnd).padding(top = if (isFullscreen) 10.dp else 58.dp, end = 12.dp),
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-        ) { Text("⚙", color = Cyan, fontSize = 21.sp) }
+        if (playerControlsVisible) {
+            TextButton(
+                onClick = { showSubtitleSettings = true; playerControlsVisible = true },
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = if (isFullscreen) 10.dp else 58.dp, end = 12.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+            ) { Text("⚙", color = Cyan, fontSize = 21.sp) }
+        }
         if (showSubtitleSettings) {
             AlertDialog(
                 onDismissRequest = { showSubtitleSettings = false },
