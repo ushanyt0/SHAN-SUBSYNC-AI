@@ -423,6 +423,8 @@ private fun SubSyncPlayerScreen(videoUri: Uri, subtitleUri: Uri?, onSelectSubtit
     var playbackError by remember(videoUri) { mutableStateOf<String?>(null) }
     var useVlcFallback by remember(videoUri) { mutableStateOf(false) }
     var selectedAspect by remember(videoUri) { mutableStateOf("Auto") }
+    var subtitleFontSize by remember(videoUri) { mutableStateOf(22f) }
+    var showSubtitleSettings by remember(videoUri) { mutableStateOf(false) }
 
     LaunchedEffect(player, useVlcFallback) {
         while (!useVlcFallback) {
@@ -501,7 +503,7 @@ private fun SubSyncPlayerScreen(videoUri: Uri, subtitleUri: Uri?, onSelectSubtit
                     ) { Text("EXIT FULLSCREEN  ×", color = Color.White, fontWeight = FontWeight.Bold) }
                 }
                 subtitleCues.firstOrNull { subtitlePositionMs >= it.startMs && subtitlePositionMs < it.endMs }?.let { cue ->
-                    SubtitleOverlay(cue.text, Modifier.align(Alignment.BottomCenter).padding(start = 22.dp, end = 22.dp, bottom = 76.dp))
+                    SubtitleOverlay(cue.text, Modifier.align(Alignment.BottomCenter).padding(start = 22.dp, end = 22.dp, bottom = 76.dp), subtitleFontSize)
                 }
             }
         } else {
@@ -530,7 +532,7 @@ private fun SubSyncPlayerScreen(videoUri: Uri, subtitleUri: Uri?, onSelectSubtit
                         )
                     }
                     subtitleCues.firstOrNull { subtitlePositionMs >= it.startMs && subtitlePositionMs < it.endMs }?.let { cue ->
-                        SubtitleOverlay(cue.text, Modifier.align(Alignment.BottomCenter).padding(start = 14.dp, end = 14.dp, bottom = 58.dp))
+                        SubtitleOverlay(cue.text, Modifier.align(Alignment.BottomCenter).padding(start = 14.dp, end = 14.dp, bottom = 58.dp), subtitleFontSize)
                     }
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -540,6 +542,22 @@ private fun SubSyncPlayerScreen(videoUri: Uri, subtitleUri: Uri?, onSelectSubtit
                         if (subtitleUri != null) Text(subtitleLoadStatus, color = if (subtitleCues.isNotEmpty()) Cyan else Muted, fontSize = 10.sp)
                     }
                     TextButton(onClick = onSelectSubtitle) { Text("CHANGE SRT", color = Violet, fontWeight = FontWeight.Bold) }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { showSubtitleSettings = !showSubtitleSettings }) {
+                        Text(if (showSubtitleSettings) "HIDE SUBTITLE SETTINGS" else "SUBTITLE SETTINGS", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    }
+                }
+                if (showSubtitleSettings) {
+                    GlassPanel(modifier = Modifier.fillMaxWidth(), borderColor = Violet.copy(alpha = 0.35f)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("SUBTITLE SIZE", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.weight(1f))
+                            Text(subtitleFontSize.toInt().toString() + " sp", color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Slider(value = subtitleFontSize, onValueChange = { subtitleFontSize = it }, valueRange = 16f..36f, steps = 9, colors = SliderDefaults.colors(thumbColor = Cyan, activeTrackColor = Cyan))
+                        Text("Changes apply immediately while the video is playing.", color = Muted, fontSize = 10.sp)
+                    }
                 }
                 if (!useVlcFallback) playbackError?.let { error ->
                     Spacer(Modifier.height(8.dp))
@@ -609,7 +627,7 @@ private fun VlcFallbackPlayer(
             // Pass the already-authorized file descriptor instead and keep it open during playback.
             openedDescriptor = context.contentResolver.openFileDescriptor(videoUri, "r")
                 ?: throw IllegalStateException("Android could not open the selected video file.")
-            vlcPlayer.attachViews(videoLayout, null, false, false)
+            vlcPlayer.attachViews(videoLayout, null, false, true)
             val media = Media(libVlc, openedDescriptor.fileDescriptor)
             media.setHWDecoderEnabled(false, false)
             vlcPlayer.media = media
@@ -863,19 +881,16 @@ private fun parseSrt(raw: String): List<SubtitleCue> {
 }
 
 @Composable
-private fun SubtitleOverlay(text: String, modifier: Modifier = Modifier) {
+private fun SubtitleOverlay(text: String, modifier: Modifier = Modifier, fontSize: Float = 22f) {
     Text(
         text = text,
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color.Black.copy(alpha = 0.78f))
-            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+        modifier = modifier.padding(horizontal = 8.dp, vertical = 4.dp),
         color = Color.White,
-        fontSize = 18.sp,
-        lineHeight = 23.sp,
+        fontSize = fontSize.sp,
+        lineHeight = (fontSize * 1.28f).sp,
         fontWeight = FontWeight.SemiBold,
         textAlign = TextAlign.Center,
+        style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(color = Color.Black, offset = androidx.compose.ui.geometry.Offset(2f, 2f), blurRadius = 5f)),
         maxLines = 3
     )
 }
