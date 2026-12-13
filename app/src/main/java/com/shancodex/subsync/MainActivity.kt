@@ -360,7 +360,7 @@ private fun SubSyncPlayerScreen(videoUri: Uri, subtitleUri: Uri?, onSelectSubtit
     val scope = rememberCoroutineScope()
     val progressKey = remember(videoUri) { longPreferencesKey("position_" + videoUri.toString().hashCode()) }
     val title = remember(videoUri) { queryDisplayName(context, videoUri) }
-    val subtitleDisplayName = remember(subtitleUri) { subtitleDisplayName }
+    val subtitleDisplayName = remember(subtitleUri) { subtitleUri?.let { queryDisplayName(context, it) } ?: "No subtitle selected" }
     val player = remember(videoUri) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(videoUri))
