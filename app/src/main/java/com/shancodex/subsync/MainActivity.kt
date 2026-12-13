@@ -389,13 +389,6 @@ private fun SubSyncPlayerScreen(videoUri: Uri, subtitleUri: Uri?, onSelectSubtit
         }
     }
 
-    LaunchedEffect(player, useVlcFallback) {
-        while (!useVlcFallback) {
-            subtitlePositionMs = player.currentPosition.coerceAtLeast(0L)
-            delay(200)
-        }
-    }
-
     LaunchedEffect(player, progressKey) {
         val savedPosition = context.playbackStore.data.first()[progressKey] ?: 0L
         if (savedPosition > 5_000L) {
@@ -430,6 +423,14 @@ private fun SubSyncPlayerScreen(videoUri: Uri, subtitleUri: Uri?, onSelectSubtit
     var playbackError by remember(videoUri) { mutableStateOf<String?>(null) }
     var useVlcFallback by remember(videoUri) { mutableStateOf(false) }
     var selectedAspect by remember(videoUri) { mutableStateOf("Auto") }
+
+    LaunchedEffect(player, useVlcFallback) {
+        while (!useVlcFallback) {
+            subtitlePositionMs = player.currentPosition.coerceAtLeast(0L)
+            delay(200)
+        }
+    }
+
     BackHandler {
         if (isFullscreen) {
             isFullscreen = false
