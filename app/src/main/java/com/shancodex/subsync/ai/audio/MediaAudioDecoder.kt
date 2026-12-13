@@ -117,7 +117,7 @@ class MediaAudioDecoder {
                                 0,
                                 sampleSize,
                                 sampleTimeUs,
-                                extractor.sampleFlags
+                                0
                             )
                             extractor.advance()
                         }
