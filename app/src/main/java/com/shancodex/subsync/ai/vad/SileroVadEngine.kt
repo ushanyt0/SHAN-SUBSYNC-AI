@@ -24,6 +24,7 @@ class SileroVadEngine(
     private val threshold: Float = 0.5f
 ) : Closeable {
     private val environment = OrtEnvironment.getEnvironment()
+    private val sessionOptions: OrtSession.SessionOptions
     private val session: OrtSession
     private val assembler = SpeechIntervalAssembler(threshold = threshold)
     private val frame = ShortArray(FRAME_SAMPLES)
@@ -40,8 +41,13 @@ class SileroVadEngine(
             setInterOpNumThreads(1)
             setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT)
         }
-        session = environment.createSession(modelFilePath, options)
-        options.close()
+        sessionOptions = options
+        session = try {
+            environment.createSession(modelFilePath, options)
+        } catch (error: Exception) {
+            options.close()
+            throw error
+        }
     }
 
     /** Returns intervals that became final while processing this chunk. */
@@ -137,6 +143,7 @@ class SileroVadEngine(
     override fun close() {
         if (!finished) finish()
         session.close()
+        sessionOptions.close()
     }
 
     companion object {
