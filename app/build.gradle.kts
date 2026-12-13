@@ -48,6 +48,8 @@ dependencies {
     // VLC software-decoding fallback for HEVC/H.265 files unsupported by device hardware.
     implementation("org.videolan.android:libvlc-all:3.6.1")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
+    // CPU-only ONNX Runtime; Silero VAD model is downloaded once and cached for offline use.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
 }
