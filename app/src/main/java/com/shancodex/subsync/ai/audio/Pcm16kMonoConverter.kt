@@ -43,9 +43,10 @@ class Pcm16kMonoConverter {
         val frameCount = interleavedPcm16.size / channelCount
         if (frameCount == 0) return ShortArray(0)
 
-        val output = ArrayList<Short>(
-            ((frameCount.toDouble() * TARGET_SAMPLE_RATE / sampleRate).toInt() + 2)
+        val output = ShortArray(
+            (frameCount.toDouble() * TARGET_SAMPLE_RATE / sampleRate).toInt() + 2
         )
+        var outputSize = 0
         val step = sampleRate.toDouble() / TARGET_SAMPLE_RATE
 
         for (frame in 0 until frameCount) {
@@ -59,7 +60,7 @@ class Pcm16kMonoConverter {
 
             val previous = previousSample
             if (previous == null) {
-                output.add(toPcm16(current))
+                output[outputSize++] = toPcm16(current)
                 nextOutputPosition = step
             } else {
                 while (nextOutputPosition <= currentPosition.toDouble()) {
@@ -67,7 +68,7 @@ class Pcm16kMonoConverter {
                     val fraction = if (span <= 0.0) 1.0
                     else ((nextOutputPosition - previousPosition) / span).coerceIn(0.0, 1.0)
                     val interpolated = previous + ((current - previous) * fraction.toFloat())
-                    output.add(toPcm16(interpolated))
+                    output[outputSize++] = toPcm16(interpolated)
                     nextOutputPosition += step
                 }
             }
@@ -77,7 +78,7 @@ class Pcm16kMonoConverter {
         }
 
         totalInputFrames += frameCount
-        return ShortArray(output.size) { output[it] }
+        return output.copyOf(outputSize)
     }
 
     private fun toPcm16(value: Float): Short {
