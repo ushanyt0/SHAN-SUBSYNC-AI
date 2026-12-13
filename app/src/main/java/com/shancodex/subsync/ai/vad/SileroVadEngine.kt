@@ -5,6 +5,8 @@ import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import com.shancodex.subsync.ai.audio.PcmAudioChunk
 import java.io.Closeable
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.nio.LongBuffer
 
@@ -83,16 +85,19 @@ class SileroVadEngine(
         }
 
         val inputTensor = OnnxTensor.createTensor(
-            environment, FloatBuffer.wrap(input), longArrayOf(1, INPUT_SAMPLES.toLong())
+            environment, directFloatBuffer(input), longArrayOf(1, INPUT_SAMPLES.toLong())
         )
         val stateTensor = OnnxTensor.createTensor(
-            environment, FloatBuffer.wrap(state), longArrayOf(2, 1, 128)
+            environment, directFloatBuffer(state), longArrayOf(2, 1, 128)
         )
+        val sampleRateBuffer = ByteBuffer.allocateDirect(Long.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder()).asLongBuffer()
+        sampleRateBuffer.put(SAMPLE_RATE.toLong()).rewind()
         val sampleRateTensor = OnnxTensor.createTensor(
-            environment, LongBuffer.wrap(longArrayOf(SAMPLE_RATE.toLong())), longArrayOf()
+            environment, sampleRateBuffer, longArrayOf()
         )
 
-        val probability: Float
+        var probability = 0f
         try {
             session.run(
                 mapOf(
@@ -122,6 +127,12 @@ class SileroVadEngine(
         }
         return assembler.accept(probability)
     }
+
+    private fun directFloatBuffer(values: FloatArray): FloatBuffer =
+        ByteBuffer.allocateDirect(values.size * Float.SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+            .asFloatBuffer()
+            .apply { put(values); rewind() }
 
     override fun close() {
         if (!finished) finish()
