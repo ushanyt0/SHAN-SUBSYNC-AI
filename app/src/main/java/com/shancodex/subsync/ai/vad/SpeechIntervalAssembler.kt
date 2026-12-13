@@ -64,7 +64,7 @@ class SpeechIntervalAssembler(
 
     private fun closeCurrentInterval(): List<SpeechInterval> {
         val start = speechStart ?: return emptyList()
-        val end = (lastSpeechEnd + paddingSamples).coerceAtMost(processedSamples)
+        val end = lastSpeechEnd + paddingSamples
         speechStart = null
         silenceStart = null
         lastSpeechEnd = 0L
