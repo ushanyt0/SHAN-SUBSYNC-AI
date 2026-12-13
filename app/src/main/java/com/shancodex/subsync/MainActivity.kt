@@ -833,7 +833,7 @@ private fun formatTime(milliseconds: Long): String {
 private data class SubtitleCue(val startMs: Long, val endMs: Long, val text: String)
 
 private fun parseSrt(raw: String): List<SubtitleCue> {
-    val timestamp = Regex("""(\\d{2}):(\\d{2}):(\\d{2})[,\\.](\\d{3})\\s*-->\\s*(\\d{2}):(\\d{2}):(\\d{2})[,\\.](\\d{3})""")
+    val timestamp = Regex("""(\d{2}):(\d{2}):(\d{2})[,\.](\d{3})\s*-->\s*(\d{2}):(\d{2}):(\d{2})[,\.](\d{3})""")
     fun timeToMs(match: MatchResult, offset: Int): Long {
         val hours = match.groupValues[offset].toLong()
         val minutes = match.groupValues[offset + 1].toLong()
@@ -842,22 +842,22 @@ private fun parseSrt(raw: String): List<SubtitleCue> {
         return (((hours * 60 + minutes) * 60 + seconds) * 1000) + millis
     }
 
-    return raw.removePrefix("\\uFEFF")
-        .replace("\\r\\n", "\\n")
-        .replace('\\r', '\\n')
-        .split(Regex("\\n\\s*\\n"))
+    return raw.removePrefix("\uFEFF")
+        .replace("\r\n", "\n")
+        .replace('\r', '\n')
+        .split(Regex("\n\\s*\n"))
         .mapNotNull { block ->
             val lines = block.lines()
             val timeLine = lines.firstOrNull { it.contains("-->") } ?: return@mapNotNull null
             val match = timestamp.find(timeLine) ?: return@mapNotNull null
             val textLines = lines.dropWhile { !it.contains("-->") }.drop(1)
-            val subtitleText = textLines.joinToString("\\n").trim()
-                .replace(Regex("""</?(i|b|u|font)(\\s+[^>]*)?>""", RegexOption.IGNORE_CASE), "")
+            val subtitleText = textLines.joinToString("\n").trim()
+                .replace(Regex("""</?(i|b|u|font)(\s+[^>]*)?>""", RegexOption.IGNORE_CASE), "")
                 .replace(Regex("""<[^>]+>"""), "")
             if (subtitleText.isBlank()) return@mapNotNull null
-            val start = timeToMs(match, 1)
-            val end = timeToMs(match, 5)
-            if (end <= start) null else SubtitleCue(start, end, subtitleText)
+            val startMs = timeToMs(match, 1)
+            val endMs = timeToMs(match, 5)
+            if (endMs <= startMs) null else SubtitleCue(startMs, endMs, subtitleText)
         }
         .sortedBy { it.startMs }
 }
