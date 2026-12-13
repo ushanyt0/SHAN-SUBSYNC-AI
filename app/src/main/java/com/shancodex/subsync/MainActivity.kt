@@ -660,7 +660,6 @@ private fun SubSyncPlayerScreen(videoUri: Uri, subtitleUri: Uri?, onSelectSubtit
                 )
             }
         }
-        }
     }
 }
 
