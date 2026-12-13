@@ -63,6 +63,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.Dispatchers
@@ -354,6 +355,7 @@ private fun SubSyncHome(videoUri: Uri?, subtitleUri: Uri?, onSelectVideo: () -> 
     }
 }
 
+@OptIn(UnstableApi::class)
 @Composable
 private fun SubSyncPlayerScreen(videoUri: Uri, subtitleUri: Uri?, onSelectSubtitle: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
