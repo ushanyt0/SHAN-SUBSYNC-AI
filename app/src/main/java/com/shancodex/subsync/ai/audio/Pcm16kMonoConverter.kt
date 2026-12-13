@@ -82,7 +82,7 @@ class Pcm16kMonoConverter {
     }
 
     private fun toPcm16(value: Float): Short {
-        val scaled = (value * 32767f).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+        val scaled = (value * 32768f).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
         return scaled.toShort()
     }
 
