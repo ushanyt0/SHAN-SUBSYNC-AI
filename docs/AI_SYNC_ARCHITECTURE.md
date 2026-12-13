@@ -116,3 +116,18 @@ A sync result is not considered successful merely because the model runs. It mus
 - run without unbounded memory growth;
 - remain cancellable and recoverable;
 - pass tests and a real Android device playback check.
+
+
+## 9. AI-1 implementation status
+
+Initial streaming audio-decoder prototype added:
+
+- `MediaAudioDecoder` selects the first audio track from a SAF URI using `MediaExtractor`.
+- `MediaCodec` decodes compressed audio incrementally.
+- Decoded PCM16 or PCM_FLOAT is converted to signed PCM16.
+- `Pcm16kMonoConverter` downmixes interleaved channels and resamples to mono 16 kHz while preserving resampler state across chunks.
+- Output is emitted as timestamped `PcmAudioChunk` callbacks; the decoder does not retain the complete audio stream.
+- A cancellation callback is checked during decoding, and codec/extractor resources are released in `finally`.
+- Unit tests cover 48 kHz to 16 kHz conversion, stereo downmix, chunk-boundary continuity and incomplete trailing channel frames.
+
+This is an initial decoder prototype, not yet connected to the player UI, WorkManager or VAD. Real-device validation across audio codecs, sample rates, channel layouts, long files, SAF providers and cancellation remains required before considering AI-1 complete.
