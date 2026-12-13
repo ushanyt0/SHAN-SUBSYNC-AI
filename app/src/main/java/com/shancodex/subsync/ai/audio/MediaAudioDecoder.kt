@@ -1,6 +1,6 @@
 package com.shancodex.subsync.ai.audio
 
-import android.content.ContentResolver
+import android.content.Context
 import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
@@ -37,7 +37,7 @@ data class AudioDecodeResult(
 class MediaAudioDecoder {
 
     fun decodeFirstAudioTrack(
-        contentResolver: ContentResolver,
+        context: Context,
         videoUri: Uri,
         onPcmChunk: (PcmAudioChunk) -> Unit,
         isCancelled: () -> Boolean = { false },
@@ -48,7 +48,7 @@ class MediaAudioDecoder {
         var codecStarted = false
 
         try {
-            extractor.setDataSource(contentResolver, videoUri, null)
+            extractor.setDataSource(context, videoUri, null)
 
             var selectedTrack = -1
             var inputFormat: MediaFormat? = null
